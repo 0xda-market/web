@@ -29,9 +29,12 @@ module MarketWeb
       raise Error, "core refused the sign-in (#{status})" unless [200, 201].include?(status)
 
       user = JSON.parse(body).fetch("data")
-      { "id" => user.fetch("id"), "role" => user.dig("attributes", "role"),
+      id = user.fetch("id")
+      raise Error, "core answered without a user id" unless id.is_a?(String) && !id.strip.empty?
+
+      { "id" => id, "role" => user.dig("attributes", "role"),
         "status" => user.dig("attributes", "status") }
-    rescue JSON::ParserError, KeyError
+    rescue JSON::ParserError, KeyError, TypeError, NoMethodError
       raise Error, "core answered an unexpected document"
     end
 

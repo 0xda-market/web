@@ -35,8 +35,9 @@ entry `https://auth.aiaiaiai.org/market`.
 4. The host sets a 30-day sealed session cookie and returns to the path the
    start named (only paths on this host).
 
-`GET /api/session` answers who is signed in; `POST /auth/logout` signs out.
-Telegram login belongs to the bot, under `/bot/telegram/login/callback`.
+`GET /auth/session` answers who is signed in; `POST /auth/logout` signs out. Both
+stay under `/auth/`, which the ingress keeps on this host: `/api/` is Core.
+Telegram login belongs to the bot, at `/bot?provider=telegram`.
 
 ## Configuration
 

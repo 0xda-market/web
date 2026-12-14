@@ -9,7 +9,7 @@ const SIGN_IN_ERRORS = {
 };
 
 async function currentSession() {
-  const response = await fetch("/api/session", { credentials: "same-origin", cache: "no-store" });
+  const response = await fetch("/auth/session", { credentials: "same-origin", cache: "no-store" });
   if (response.status === 401) return null;
   if (!response.ok) throw new Error(`session ${response.status}`);
   return (await response.json()).data;

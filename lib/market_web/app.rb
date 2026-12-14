@@ -19,6 +19,8 @@ module MarketWeb
     AUTH_TTL = 600
     SESSION_TTL = 30 * 24 * 3600
     CALLBACK_PATH = "/auth/aiaiaiai/callback"
+    # Under /auth/, which the ingress keeps on this host; /api/ belongs to Core.
+    SESSION_PATH = "/auth/session"
     PUBLIC = File.expand_path("../../public", __dir__)
     SECURITY = {
       "content-security-policy" => "default-src 'none'; script-src 'self'; style-src 'self'; " \
@@ -48,7 +50,7 @@ module MarketWeb
       in ["GET", "/auth/aiaiaiai/start"] then start(request)
       in ["GET", CALLBACK_PATH] then callback(request)
       in ["POST", "/auth/logout"] then logout(request)
-      in ["GET", "/api/session"] then session(request)
+      in ["GET", SESSION_PATH] then session(request)
       in ["GET", path] if (asset = @webapp_core.match(path)) then @webapp_core.call(asset)
       in ["GET", "/" | "/index.html" | "/app.js" | "/app.css"] then page(env, request.path_info)
       else json(404, status: "error", error: "not_found")
@@ -82,7 +84,7 @@ module MarketWeb
       claims = @ais.exchange(code: request.params["code"].to_s, redirect_uri: redirect_uri,
                              verifier: transaction["verifier"], nonce: transaction["nonce"])
       user = @core.authenticate(claims)
-      return failed("unavailable", transaction) unless user["status"].nil? || user["status"] == "active"
+      return failed("unavailable", transaction) unless user["status"] == "active"
 
       response = see_other(transaction["return"])
       clear_cookie(response, AUTH_COOKIE)
@@ -122,10 +124,12 @@ module MarketWeb
       [status, headers.merge(SECURITY), body]
     end
 
-    # Only a path on this host: never another origin, never "//host".
+    # Only a path on this host: never another origin, never "//host". URL parsers
+    # drop tabs and newlines, so "/\t/host" would become "//host": no control characters.
     def safe_return(value)
       value = value.to_s
-      value.start_with?("/") && !value.start_with?("//") && !value.include?("\\") && value.length <= 512 ? value : "/"
+      local = value.start_with?("/") && !value.start_with?("//") && !value.include?("\\")
+      local && value.length <= 512 && !value.match?(/[\x00-\x1f\x7f]/) ? value : "/"
     end
 
     def same_origin?(request)

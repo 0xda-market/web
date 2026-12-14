@@ -60,18 +60,22 @@ class AppTest < Minitest::Test
   end
 
   class FakeCore
-    attr_accessor :status, :user_status
+    attr_accessor :status, :user
     attr_reader :calls
 
     def initialize
       @calls = []
       @status = 201
-      @user_status = "active"
+      @user = { type: "user", id: "user-uuid", attributes: { role: "client", status: "active" } }
+    end
+
+    def user_status=(value)
+      @user = user.merge(attributes: user[:attributes].merge(status: value))
     end
 
     def call(uri, body, token)
       @calls << [uri.to_s, JSON.parse(body), token]
-      [status, JSON.generate(data: { type: "user", id: "user-uuid", attributes: { role: "client", status: user_status } })]
+      [status, JSON.generate(data: user)]
     end
   end
 
@@ -150,7 +154,7 @@ class AppTest < Minitest::Test
     refute_empty session
     assert_includes cookie_attributes(response, "__Host-market_session").downcase, "max-age=2592000"
 
-    me = @request.get("/api/session", "HTTP_COOKIE" => "__Host-market_session=#{session}")
+    me = @request.get("/auth/session", "HTTP_COOKIE" => "__Host-market_session=#{session}")
     assert_equal 200, me.status
     assert_equal({ "type" => "session", "id" => "user-uuid",
                    "attributes" => { "role" => "client", "pub_dress" => "0x0trader" } },
@@ -219,17 +223,45 @@ class AppTest < Minitest::Test
     assert_nil cookie_of(reply, "__Host-market_session")
   end
 
+  def test_an_incomplete_core_user_gives_no_session
+    without_status = @core.user.merge(attributes: { role: "client" })
+    with_null_status = @core.user.merge(attributes: { role: "client", status: nil })
+    [without_status, with_null_status, @core.user.merge(id: nil), @core.user.merge(id: ""),
+     @core.user.merge(id: 7), @core.user.except(:id)].each do |user|
+      @core.user = user
+      reply = sign_in
+      assert_equal "/?sign_in=unavailable", reply.headers["location"], user.inspect
+      assert_nil cookie_of(reply, "__Host-market_session"), user.inspect
+    end
+  end
+
   def test_the_return_path_stays_on_this_host
     ["https://evil.example/", "//evil.example/", "/\\evil.example", "javascript:alert(1)", "relative"].each do |target|
       assert_equal "/", sign_in(target).headers["location"], target
     end
   end
 
+  # WHATWG URL parsing drops tabs and newlines, so these would become "//evil.example".
+  def test_a_return_path_with_control_characters_is_refused
+    ["/\t/evil.example", "/\n/evil.example", "/\r/evil.example", "/\r\nset-cookie: x=1", "/\x00/evil", "/\x7f/evil"].each do |target|
+      assert_equal "/", sign_in(target).headers["location"], target.inspect
+    end
+    %w[%09 %0A %0D %0D%0A].each do |encoded|
+      response = @request.get("/auth/aiaiaiai/start?return=/#{encoded}/evil.example")
+      cookie = cookie_of(response, "__Host-market_auth")
+      location = response.headers["location"]
+      code = @issuer.authorize(location)
+      state = URI.decode_www_form(URI(location).query).to_h["state"]
+      assert_equal "/", callback("code=#{code}&state=#{state}", cookie).headers["location"], encoded
+    end
+    assert_equal "/orders?page=2", sign_in("/orders?page=2").headers["location"]
+  end
+
   def test_a_forged_or_missing_session_is_signed_out
-    assert_equal 401, @request.get("/api/session").status
-    assert_equal 401, @request.get("/api/session", "HTTP_COOKIE" => "__Host-market_session=forged").status
+    assert_equal 401, @request.get("/auth/session").status
+    assert_equal 401, @request.get("/auth/session", "HTTP_COOKIE" => "__Host-market_session=forged").status
     auth = cookie_of(start.first, "__Host-market_auth")
-    assert_equal 401, @request.get("/api/session", "HTTP_COOKIE" => "__Host-market_session=#{auth}").status,
+    assert_equal 401, @request.get("/auth/session", "HTTP_COOKIE" => "__Host-market_session=#{auth}").status,
                  "a transaction cookie is not a session"
   end
 

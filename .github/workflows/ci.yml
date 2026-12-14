@@ -38,7 +38,9 @@ jobs:
             exit 1
           fi
           test "$(jq -r .revision "$RUNNER_TEMP/health.json")" = "$GITHUB_SHA"
-          test "$(curl --silent --output /dev/null --write-out '%{http_code}' "$origin/api/session")" = 401
+          # This host's own answer, not Core's: /auth/ stays here behind the ingress.
+          test "$(curl --silent --output "$RUNNER_TEMP/session.json" --write-out '%{http_code}' "$origin/auth/session")" = 401
+          test "$(jq -c . "$RUNNER_TEMP/session.json")" = '{"status":"error","error":"signed_out"}'
           curl --fail --silent --show-error "$origin/" | grep -q '/app.js'
 
   publish-production:
