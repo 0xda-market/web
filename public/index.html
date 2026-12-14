@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>0xda-market</title>
+  <link rel="stylesheet" href="/app.css">
+  <script type="module" src="/app.js"></script>
+</head>
+<body>
+  <main id="app" aria-busy="true">
+    <h1>0xda-market</h1>
+    <p id="status">Завантаження…</p>
+    <p id="actions" hidden>
+      <a id="sign-in" href="/auth/aiaiaiai/start?return=%2F">Увійти через aiaiaiai</a>
+    </p>
+    <form id="sign-out" method="post" action="/auth/logout" hidden>
+      <button type="submit">Вийти</button>
+    </form>
+  </main>
+</body>
+</html>
